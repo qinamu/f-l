@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<!-- F&L Hub · AIESEC Inventory page, served by Code.gs (doGet). Talks to the server only through google.script.run. -->
+<html lang="ru">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --mute:#667085; --line:#e4e7ec; --blue:#037ef3; --ok:#12805c; --warn:#b54708; --bad:#b42318; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 16px; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+  h1 { font-size:18px; margin:0; }
+  .who { color:var(--mute); font-size:13px; margin-left:auto; }
+  nav { display:flex; gap:6px; padding:12px 16px 0; }
+  nav button { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:6px 14px; cursor:pointer; font:inherit; }
+  nav button[aria-selected="true"] { background:var(--ink); color:#fff; border-color:var(--ink); }
+  main { padding:12px 16px 40px; max-width:1100px; margin:0 auto; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+  input, select, textarea { font:inherit; border:1px solid var(--line); border-radius:8px; padding:7px 10px; background:#fff; color:inherit; }
+  #q { flex:1 1 220px; }
+  .btn { border:0; border-radius:8px; padding:8px 14px; background:var(--blue); color:#fff; font:inherit; cursor:pointer; }
+  .btn.ghost { background:transparent; color:var(--blue); border:1px solid var(--blue); }
+  .btn.sm { padding:3px 9px; font-size:13px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .count { color:var(--mute); font-size:13px; }
+  .wrap { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  table { border-collapse:collapse; width:100%; min-width:640px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--mute); font-weight:600; background:#fafbfc; }
+  tr:last-child td { border-bottom:0; }
+  .al { color:var(--mute); font-size:12px; }
+  .n { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .zero { color:var(--bad); font-weight:600; }
+  .acts { white-space:nowrap; }
+  .tag { display:inline-block; border-radius:999px; padding:1px 8px; font-size:12px; font-weight:600; }
+  .covered,.have { background:#e7f6ef; color:var(--ok); } .partial,.check { background:#fef3e6; color:var(--warn); }
+  .zero-t,.none { background:#fdecea; color:var(--bad); } .skip { background:#f2f4f7; color:var(--mute); }
+  form.box { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin:10px 0; display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); }
+  form.box label { display:grid; gap:3px; font-size:12px; color:var(--mute); }
+  form.box .row { grid-column:1/-1; display:flex; gap:8px; flex-wrap:wrap; }
+  textarea { width:100%; min-height:160px; }
+  .hint { color:var(--mute); font-size:13px; margin:4px 0 10px; }
+  #msg { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:8px 14px; border-radius:8px; font-size:14px; display:none; max-width:92vw; }
+  #msg.err { background:var(--bad); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Инвентарь AIESEC</h1>
+  <span class="who" id="who">Загрузка…</span>
+</header>
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-tab="list">Список</button>
+  <button role="tab" aria-selected="false" data-tab="budget">Проверка бюджета</button>
+</nav>
+<main>
+  <section id="tab-list">
+    <div class="bar">
+      <input id="q" type="search" placeholder="Поиск: скотч, стаканы, браслеты…" autocomplete="off">
+      <select id="cat"><option value="">Все категории</option></select>
+      <label class="count"><input type="checkbox" id="empty"> только закончившиеся</label>
+      <button class="btn" id="add" hidden>Добавить предмет</button>
+    </div>
+    <div class="count" id="cnt"></div>
+    <form class="box" id="edit" hidden>
+      <label>Название*<input name="name" maxlength="120" required></label>
+      <label>Другие названия (через ;)<input name="aliases" maxlength="300"></label>
+      <label>Категория<input name="category" maxlength="60" list="cats"></label>
+      <label>Кол-во<input name="qty" inputmode="decimal"></label>
+      <label>Ед.<input name="unit" maxlength="20" placeholder="шт"></label>
+      <label>Где лежит<input name="place" maxlength="120"></label>
+      <label>Ответственный<input name="owner" maxlength="120"></label>
+      <label>Комментарий<input name="note" maxlength="300"></label>
+      <div class="row"><button class="btn" type="submit">Сохранить</button><button class="btn ghost" type="button" id="cancel">Отмена</button></div>
+    </form>
+    <datalist id="cats"></datalist>
+    <div class="wrap"><table>
+      <thead><tr><th>Предмет</th><th>Категория</th><th>Кол-во</th><th>Где лежит</th><th>Комментарий</th><th>Обновлено</th><th class="ed" hidden></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </section>
+
+  <section id="tab-budget" hidden>
+    <p class="hint">В бюджете выдели строки затрат (колонки «наименование» и «кол-во», можно всю строку), скопируй и вставь сюда.
+      Потом нажми «Скопировать комменты», встань в «комменты» первой скопированной строки и вставь: каждая заметка ляжет в свою строку.</p>
+    <textarea id="paste" placeholder="Постер А3	20	350&#10;Бумажные стаканы	300"></textarea>
+    <div class="bar" style="margin-top:8px">
+      <button class="btn" id="check">Проверить</button>
+      <button class="btn ghost" id="copy" disabled>Скопировать комменты</button>
+      <span class="count" id="sum"></span>
+    </div>
+    <div class="wrap" id="resWrap" hidden><table>
+      <thead><tr><th>Строка бюджета</th><th>Нужно</th><th>Итог</th><th>В инвентаре</th></tr></thead>
+      <tbody id="res"></tbody>
+    </table></div>
+  </section>
+</main>
+<div id="msg" role="status"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let items = [], canEdit = false, editing = null, comments = '';
+const STATUS = { covered: 'покрыто', have: 'есть', partial: 'частично', check: 'проверить', zero: 'закончилось', none: 'нет в инвентаре', skip: '—' };
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  Object.entries(attrs || {}).forEach(([k, v]) => { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); });
+  kids.flat().forEach(k => e.append(k instanceof Node ? k : document.createTextNode(k == null ? '' : String(k))));
+  return e;
+}
+function toast(text, err) { const m = $('#msg'); m.textContent = text; m.className = err ? 'err' : ''; m.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => { m.style.display = 'none'; }, err ? 6000 : 2500); }
+function call(fn, ...args) {
+  return new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(e => { toast(e && e.message || String(e), true); no(e); })[fn](...args));
+}
+const norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е');
+const qtyText = it => it.qty === '' ? '?' : it.qty + ' ' + (it.unit || 'шт');
+
+function render() {
+  const q = norm($('#q').value).trim(), cat = $('#cat').value, onlyEmpty = $('#empty').checked;
+  const words = q.split(/\s+/).filter(Boolean);
+  const list = items.filter(it => {
+    if (cat && it.category !== cat) return false;
+    if (onlyEmpty && !(it.qty === 0 || it.qty === '')) return false;
+    const hay = norm([it.name, it.aliases, it.category, it.place, it.owner, it.note].join(' '));
+    return words.every(w => hay.includes(w.length > 4 ? w.slice(0, -1) : w));
+  });
+  $('#cnt').textContent = `Показано ${list.length} из ${items.length}`;
+  $('#rows').replaceChildren(...list.map(it => el('tr', {},
+    el('td', {}, it.name, it.aliases ? el('div', { class: 'al' }, it.aliases) : ''),
+    el('td', {}, it.category),
+    el('td', { class: 'n' + (it.qty === 0 ? ' zero' : '') }, qtyText(it)),
+    el('td', {}, it.place, it.owner ? el('div', { class: 'al' }, it.owner) : ''),
+    el('td', {}, it.note),
+    el('td', { class: 'al' }, it.updated, el('div', {}, it.by)),
+    canEdit ? el('td', { class: 'acts' },
+      el('button', { class: 'btn sm ghost', title: 'Взять', onclick: () => moveAsk(it, -1) }, '−'), ' ',
+      el('button', { class: 'btn sm ghost', title: 'Вернуть или докупить', onclick: () => moveAsk(it, 1) }, '+'), ' ',
+      el('button', { class: 'btn sm ghost', onclick: () => openEdit(it) }, 'Изменить')) : '')));
+}
+
+async function moveAsk(it, sign) {
+  const n = Number(String(prompt((sign < 0 ? 'Сколько берёшь: ' : 'Сколько возвращаешь или докупил: ') + it.name + '?', '1') || '').replace(',', '.'));
+  if (!n || n < 0) return;
+  const project = prompt('Для какого проекта? (можно пусто)', '') || '';
+  const upd = await call('move', it.id, sign * n, project, '');
+  Object.assign(it, upd); render(); toast(`${it.name}: теперь ${qtyText(it)}`);
+}
+
+function openEdit(it) {
+  editing = it || null;
+  const f = $('#edit'); f.hidden = false; f.reset();
+  ['name', 'aliases', 'category', 'qty', 'unit', 'place', 'owner', 'note'].forEach(k => { f.elements[k].value = it ? it[k] : ''; });
+  f.elements.name.focus();
+}
+$('#edit').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = ev.target, obj = { id: editing ? editing.id : '' };
+  ['name', 'aliases', 'category', 'qty', 'unit', 'place', 'owner', 'note'].forEach(k => { obj[k] = f.elements[k].value; });
+  const saved = await call('saveItem', obj);
+  if (editing) Object.assign(editing, saved); else items.push(saved);
+  f.hidden = true; fillCats(); render(); toast('Сохранено');
+});
+$('#cancel').addEventListener('click', () => { $('#edit').hidden = true; });
+$('#add').addEventListener('click', () => openEdit(null));
+
+function fillCats() {
+  const cats = [...new Set(items.map(i => i.category).filter(Boolean))].sort();
+  const cur = $('#cat').value;
+  $('#cat').replaceChildren(el('option', { value: '' }, 'Все категории'), ...cats.map(c => el('option', { value: c }, c)));
+  $('#cat').value = cats.includes(cur) ? cur : '';
+  $('#cats').replaceChildren(...cats.map(c => el('option', { value: c })));
+}
+
+$('#check').addEventListener('click', async () => {
+  const btn = $('#check'); btn.disabled = true;
+  try {
+    const r = await call('checkBudget', $('#paste').value);
+    comments = r.comments; $('#copy').disabled = !r.rows.length;
+    const used = r.rows.filter(x => x.status !== 'skip');
+    const c = k => used.filter(x => x.status === k).length;
+    $('#sum').textContent = `Строк: ${used.length} · покрыто ${c('covered') + c('have')} · частично ${c('partial')} · проверить ${c('check')} · нет ${c('none') + c('zero')}`;
+    $('#resWrap').hidden = false;
+    $('#res').replaceChildren(...r.rows.map(x => el('tr', {},
+      el('td', {}, x.name || el('span', { class: 'al' }, x.line || '(пустая строка)')),
+      el('td', { class: 'n' }, x.need === undefined ? '' : x.need),
+      el('td', {}, el('span', { class: 'tag ' + (x.status === 'zero' ? 'zero-t' : x.status) }, STATUS[x.status])),
+      el('td', {}, (x.found || []).map(f => el('div', {}, `${f.name} — ${qtyText(f)}${f.place ? ', ' + f.place : ''}`))))));
+  } finally { btn.disabled = false; }
+});
+$('#copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(comments); toast('Скопировано: вставь в колонку «комменты»'); }
+  catch (e) { $('#paste').value = comments; $('#paste').select(); toast('Не удалось скопировать: текст в поле, нажми Ctrl+C', true); }
+});
+
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+  $('#tab-list').hidden = b.dataset.tab !== 'list'; $('#tab-budget').hidden = b.dataset.tab !== 'budget';
+}));
+['input', 'change'].forEach(t => { $('#q').addEventListener(t, render); $('#cat').addEventListener(t, render); $('#empty').addEventListener(t, render); });
+
+call('getData').then(d => {
+  items = d.items; canEdit = d.canEdit;
+  $('#who').textContent = (d.me || 'вход не определён') + (canEdit ? ' · можно менять' : ' · только просмотр');
+  $('#add').hidden = !canEdit; document.querySelector('th.ed').hidden = !canEdit;
+  fillCats(); render();
+});
+</script>
+</body>
+</html>
